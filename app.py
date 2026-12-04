@@ -1,62 +1,113 @@
-from tensorflow.keras.models import load_model
-from tensorflow.keras.preprocessing import image
-from tensorflow.keras.applications.resnet50 import preprocess_input
 import streamlit as st
+import tensorflow as tf
 import numpy as np
+from tensorflow.keras.preprocessing import image
 from PIL import Image
 import pandas as pd
 
-# 🔒 Cache the model
+# ============================================
+# 1. PAGE CONFIGURATION
+# ============================================
+
+st.set_page_config(
+    page_title="ResNet50 Dog Breed Classifier",
+    page_icon="🐾",
+    layout="centered"
+)
+
+st.title("🐾 ResNet50 Dog Breed Classifier")
+st.write("Upload a dog image to predict its breed using a trained ResNet50 model.")
+
+# ============================================
+# 2. LOAD TRAINED MODEL
+# ============================================
+
 @st.cache_resource
 def load_resnet_model():
-    return load_model("resnet50_model.h5")
+    return tf.keras.models.load_model(
+        "resnet50_model.h5",
+        compile=False
+    )
 
-model = load_resnet_model()
+try:
+    model = load_resnet_model()
+    st.success("ResNet50 model loaded successfully.")
+except Exception as e:
+    st.error(f"Unable to load the model: {e}")
+    st.stop()
 
-# 🏷️ Class label mapping
+# ============================================
+# 3. CLASS LABELS
+# ============================================
+
 label_map = {
-    0: "Irish_terrier",
-    1: "Tibetan_terrier",
-    2: "boxer"
+    0: "Irish Terrier",
+    1: "Tibetan Terrier",
+    2: "Boxer"
 }
 
-# 🖼️ App title
-st.title("🐾 ResNet50 Dog Breed Classifier")
+# ============================================
+# 4. IMAGE UPLOAD
+# ============================================
 
-# 📤 File uploader
-uploaded_file = st.file_uploader("Upload an image of a dog", type=["jpg", "jpeg", "png"])
+uploaded_file = st.file_uploader(
+    "Upload an image of a dog",
+    type=["jpg", "jpeg", "png"]
+)
+
+# ============================================
+# 5. IMAGE PREPROCESSING AND PREDICTION
+# ============================================
 
 if uploaded_file is not None:
-    img = Image.open(uploaded_file).convert("RGB")
-    st.image(img, caption="Uploaded Image", use_container_width=True)
 
-    # Preprocess
+    img = Image.open(uploaded_file).convert("RGB")
+
+    st.image(
+        img,
+        caption="Uploaded Dog Image",
+        use_container_width=True
+    )
+
+    # Resize image to match model input
     img = img.resize((224, 224))
+
     img_array = image.img_to_array(img)
     img_array = np.expand_dims(img_array, axis=0)
-    img_array = preprocess_input(img_array)
 
-    # Predict
-    preds = model.predict(img_array)
+    # Preprocessing is already included inside the saved model
+    predictions = model.predict(img_array)
 
-    # 🧠 Identify predicted class
-    predicted_index = np.argmax(preds)
+    # ========================================
+    # 6. DISPLAY PREDICTION
+    # ========================================
+
+    predicted_index = int(np.argmax(predictions[0]))
     predicted_label = label_map[predicted_index]
-    confidence = preds[0][predicted_index]
+    confidence = float(predictions[0][predicted_index])
 
-    # ✅ Display main result
-    st.success(f"Predicted Class: **{predicted_label}**")
+    st.subheader("Prediction Result")
+
+    st.success(f"Predicted Breed: {predicted_label}")
     st.info(f"Confidence: {confidence:.2%}")
 
-    # 🔍 Raw output formatting (MOVED INSIDE THE IF BLOCK)
-    proba_dict = {
-        label_map[i]: float(preds[0][i])
-        for i in range(len(preds[0]))
-    }
+    # ========================================
+    # 7. DISPLAY CLASS PROBABILITIES
+    # ========================================
 
-    st.subheader("Raw model output:")
+    st.subheader("Class Probabilities")
 
-    # Convert to a clean DataFrame table
-    df = pd.DataFrame.from_dict(proba_dict, orient='index', columns=["Probability"])
+    probability_df = pd.DataFrame({
+        "Dog Breed": list(label_map.values()),
+        "Probability": predictions[0]
+    })
 
-    st.table(df)
+    probability_df["Probability"] = probability_df["Probability"].map(
+        lambda x: f"{x:.2%}"
+    )
+
+    st.dataframe(
+        probability_df,
+        hide_index=True,
+        use_container_width=True
+    )
